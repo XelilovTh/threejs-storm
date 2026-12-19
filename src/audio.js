@@ -6,9 +6,11 @@ const LOOPS = ['sea_storm', 'sea_crash', 'engine_diesel', 'engine_heavy', 'wind_
 const SHOTS = ['thunder_a', 'thunder_b', 'thunder_near', 'thunder_far', 'creak_0', 'creak_1', 'creak_2', 'creak_3', 'creak_4', 'creak_5', 'creak_6',
   'slap_0', 'slap_1', 'slap_2', 'slap_3', 'slap_4', 'splash_big', 'splash_rock'];
 const rnd = a => a[Math.floor(Math.random() * a.length)];
+// Ogg Vorbis where supported, AAC (.m4a) otherwise (Safari / iOS); per-file fallback if decoding fails
+const PREF = (() => { try { return document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"') ? ['.ogg', '.m4a'] : ['.m4a', '.ogg']; } catch (e) { return ['.m4a', '.ogg']; } })();
 
 export class Sound {
-  constructor() { this.ctx = null; this.on = false; this.ready = false; this.buf = {}; this.l = {}; this.t = 0; this.creakT = 2; this.listener = null; }
+  constructor() { this.ctx = null; this.on = false; this.ready = false; this.buf = {}; this.l = {}; this.t = 0; this.creakT = 2; this.listener = null; this.loaded = 0; this.total = LOOPS.length + SHOTS.length; this.failed = 0; }
 
   async start() {
     if (this.ctx) { await this.ctx.resume(); this.on = true; this.master.gain.setTargetAtTime(1, this.ctx.currentTime, 0.4); return; }
@@ -25,11 +27,27 @@ export class Sound {
     let b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
     this.noise = nb;
-    const load = async n => { const r = await fetch(BASE + n + '.ogg'); this.buf[n] = await ctx.decodeAudioData(await r.arrayBuffer()); };
-    await Promise.all([...LOOPS, ...SHOTS].map(n => load(n).catch(e => console.warn('audio', n, e))));
-    for (const n of LOOPS) this.l[n] = this.loop(n);
     this.wash = this.noiseLoop('bandpass', 700, 0.7);
     this.ready = true;
+    const decode = buf => new Promise((res, rej) => { const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
+    const load = async n => {
+      for (const ext of PREF) {
+        try {
+          const r = await fetch(BASE + n + ext);
+          if (!r.ok) continue;
+          this.buf[n] = await decode(await r.arrayBuffer());
+          return true;
+        } catch (e) { /* try next format */ }
+      }
+      return false;
+    };
+    // loops first (they carry the atmosphere), each starts as soon as it is decoded
+    const jobs = [...LOOPS, ...SHOTS].map(async n => {
+      const ok = await load(n);
+      if (ok) { if (LOOPS.includes(n)) this.l[n] = this.loop(n); } else { this.failed++; console.warn('audio failed', n); }
+      this.loaded++;
+    });
+    await Promise.all(jobs);
   }
 
   loop(name) {
@@ -48,6 +66,13 @@ export class Sound {
     const g = ctx.createGain(); g.gain.value = 0;
     s.connect(f); f.connect(g); g.connect(this.env); s.start();
     return { s, f, g };
+  }
+
+  get label() {
+    if (!this.on) return 'Səsi aç';
+    if (this.loaded < this.total) return `Səs yüklənir ${this.loaded}/${this.total}`;
+    if (this.failed === this.total) return 'Səs açılmadı';
+    return 'Səsi bağla';
   }
 
   stop() { if (!this.ctx) return; this.on = false; this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); }
@@ -85,7 +110,8 @@ export class Sound {
     if (!this.ready || !this.on) return;
     const now = this.ctx.currentTime, l = this.l, L = this.listener || { boatDist: 30, under: false, height: 10, mode: 'chase' };
     this.t += dt;
-    const set = (node, v, tc = 0.3) => node.setTargetAtTime(v, now, tc);
+    const set = (node, v, tc = 0.3) => { if (node) node.setTargetAtTime(v, now, tc); };
+    for (const n of LOOPS) if (!l[n]) l[n] = { g: { gain: null }, f: { frequency: null }, p: { pan: null }, s: { playbackRate: null }, stub: true };
     const storm = st.storm;
     const near = 1 / (1 + Math.max(0, L.boatDist - 8) / 22);       // closeness to the boat
     const onBoat = L.mode === 'deck' ? 1 : 0;

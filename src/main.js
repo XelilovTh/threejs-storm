@@ -275,7 +275,7 @@ const actions = {
   go,
   lightning: near => lightning.strike(phys.pos, near),
   rockfall,
-  toggleSound: () => { if (sound.on) sound.stop(); else { if (!sound.ready) ui.toast('Səslər yüklənir…', 1.5); sound.start(); } },
+  toggleSound: () => { if (sound.on) sound.stop(); else sound.start(); },
   togglePause: () => { st.paused = !st.paused; },
   step: () => { st.stepOnce = true; },
   cycleSlow: () => { S.slowIdx = (S.slowIdx + 1) % SLOWS.length; },
@@ -511,7 +511,7 @@ function update(realDt) {
   const telegraph = ['Tam geri', 'Yavaş geri', 'Stop', 'Yavaş irəli', 'Yarım irəli', 'İrəli', 'Tam irəli'][phys.level];
   ui.update(realDt, {
     kn: phys.speedKn, telegraph, place: st.place, slow: SLOWS[S.slowIdx] + '×', paused: st.paused, engine: phys.engineOn, sound: sound.on,
-    autopilot: phys.autopilot, cam: C.mode, rain: S.rain, slim: st.slim,
+    autopilot: phys.autopilot, cam: C.mode, rain: S.rain, slim: st.slim, soundLabel: sound.label,
   });
 }
 

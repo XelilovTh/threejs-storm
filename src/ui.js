@@ -143,7 +143,7 @@ export function buildUI(api) {
       pauseBtn.innerHTML = st.paused ? ICON.play : ICON.pause;
       pauseLbl.classList.toggle('hidden', !st.paused);
       document.querySelector('#u-engine span').textContent = st.engine ? 'Mühərriki dayandır' : 'Mühərriki işə sal';
-      document.querySelector('#u-sound span').textContent = st.sound ? 'Səsi bağla' : 'Səsi aç';
+      document.querySelector('#u-sound span').textContent = st.soundLabel || (st.sound ? 'Səsi bağla' : 'Səsi aç');
       document.getElementById('u-ap').classList.toggle('on', st.autopilot);
       for (const m of ['chase', 'deck', 'drift', 'free']) document.getElementById('cam-' + m).classList.toggle('on', st.cam === m);
       const rt = document.getElementById('tab-rain'); if (rt) rt.textContent = st.rain ? 'Yağış açıq' : 'Yağış bağlı';
